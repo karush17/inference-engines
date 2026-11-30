@@ -23,7 +23,6 @@ class ContiguousKVCache:
         self.v[layer, :, :, :s] = v
         i = torch.arange(s, device = self.device)
         mask = (i[None, :] <= i[:, None])[None, None, :, :]
-        self.lengths += s
         return masked_attention(q, k, v, mask, self.scale)
 
     def _decode(self, layer, q, k, v):
@@ -37,7 +36,6 @@ class ContiguousKVCache:
         t = int(pos.max()) + 1
         j = torch.arange(t, device = q.device)
         mask = (j[None, :] <= pos[:, None])[:, None, None, :]
-        self.lengths += 1
         return masked_attention(q, self.k[layer, :, :t], self.v[layer, :, :t], mask, self.scale)
 
 
