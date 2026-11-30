@@ -1,0 +1,20 @@
+
+## Inference Engines
+
+This repository is a collection of inference infrastructure projects implemented from scratch. Inference engines include a mix of design decisions and patterns. Implementations are kept faithful to production-level aspects. Each engine is accompanied by a writeup.
+
+## Usage
+
+Each directory consists of an inference engine. Engine description is included in README.md. Datasets are downloaded and processed in the data directory. writeup.md includes system design, documentation and explanation of choices.
+
+Run the engine on fixed data. Each pipeline has several isolated stages, main entry point is runner.py. Refer to each engines's README.md for instructions.
+
+```
+python runner.py
+```
+
+Throughput profiling is carried out using py-spy. Each component may be profiled separately.
+
+```
+sudo py-spy record -o record_runner.svg -- python runner.py
+```
