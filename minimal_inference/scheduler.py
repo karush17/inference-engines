@@ -83,7 +83,7 @@ class Scheduler:
             self.waiting.remove(seq)
 
     def hash_unfinished(self) -> bool:
-        return bool(self.waiting or self.frunning)
+        return bool(self.waiting or self.running)
 
     def schedule(self) -> List[Sequence]:
         budget = self.max_tokens
