@@ -10,7 +10,7 @@ import uuid
 from typing import Dict, List, Optional, Union
 
 from fastapi import FastAPI, Request
-from fastapi.response import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from engine import LLMEngine
 from sampling import SamplingParams
@@ -18,11 +18,11 @@ from sampling import SamplingParams
 class EngineLoop:
     def __init__(self, engine: LLMEngine):
         self.engine = engine
-        self.queues = Dict[str, tuple] = {} # rid -> (loop, asyncio.Queue)
+        self.queues: Dict[str, tuple] = {} # rid -> (loop, asyncio.Queue)
         self.wake = threading.Event()
         self.stopped = False
         self._thread = threading.Thread(target = self._run, daemon = True)
-        self.thread.start()
+        self._thread.start()
 
     def submit(self, prompt, params: SamplingParams) -> tuple:
         loop = asyncio.get_running_loop()
@@ -123,13 +123,13 @@ def main():
     ap.add_argument("--model", required = True)
     ap.add_argument("--port", type = int, default = 8000)
     ap.add_argument("--block_size", type = int, default = 16)
-    ap.add_argument("--vk-gb", type = float, defautl = 2.0)
+    ap.add_argument("--kv-gb", type = float, default = 2.0)
     ap.add_argument("--max-num-seqs", type = int, default = 64)
     a = ap.parse_args()
-    import uvcorn
+    import uvicorn
     engine = LLMEngine.from_pretrained(a.model, block_size = a.block_size, kv_cache_bytes = int(a.kv_gb * 2**30),
                                        max_num_seqs = a.max_num_seqs)
-    uvcorn.run(build_app(engine), host = "0.0.0.0", port = a.port)
+    uvicorn.run(build_app(engine), host = "0.0.0.0", port = a.port)
 
 if __name__ == "__main__":
     main()

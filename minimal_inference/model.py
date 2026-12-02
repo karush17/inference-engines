@@ -24,7 +24,7 @@ def masked_attention(q, k, v, mask, scale):
     return out.transpose(1, 2)
 
 def _rope_inv_freq(cfg: ModelConfig) -> torch.Tensor:
-    d = cfg.model_dim
+    d = cfg.head_dim
     inv_freq = 1.0 / (cfg.rope_theta ** (torch.arange(0, d, 2, dtype = torch.float64) / d))
     rs = cfg.rope_scaling or {}
     rtype = rs.get("rope_type", rs.get("type"))
@@ -56,7 +56,7 @@ class Rotary(nn.Module):
 
     def forward(self, positions):
         freqs = positions.float()[..., None] * self.inv_freq
-        emb = torch.cat([freqs, freqs], dm = -1)
+        emb = torch.cat([freqs, freqs], dim = -1)
         return emb.cos()[:, :, None, :], emb.sin()[:, :, None, :]
 
 
@@ -73,7 +73,7 @@ class RMSNorm(nn.Module):
     def forward(self, x):
         dtype = x.dtype
         x = x.float()
-        x = x * torch.rqsrt(x.pow(2).mean(-1, keepdims = True) + self.eps)
+        x = x * torch.rsqrt(x.pow(2).mean(-1, keepdims = True) + self.eps)
         return self.weight * x.to(dtype)
 
 class Attention(nn.Module):
@@ -83,15 +83,15 @@ class Attention(nn.Module):
         self.nh, self.nkv, self.hd = cfg.num_attention_heads, cfg.num_key_value_heads, cfg.head_dim
         b = cfg.attention_bias
         self.q_proj = nn.Linear(cfg.hidden_size, self.nh * self.hd, bias = b)
-        self.k_proj = nn.Linear(cfg.hidden_size, self.nh * self.hd, bias = b)
-        self.v_proj = nn.Linear(cfg.hidden_size, self.nh * self.hd, bias = b)
+        self.k_proj = nn.Linear(cfg.hidden_size, self.nkv * self.hd, bias = b)
+        self.v_proj = nn.Linear(cfg.hidden_size, self.nkv * self.hd, bias = b)
         self.o_proj = nn.Linear(cfg.hidden_size, self.nh * self.hd, bias = b)
 
-    def forwar(self, x, cos, sin, backend):
+    def forward(self, x, cos, sin, backend):
         b, s, _ = x.shape
         q = self.q_proj(x).view(b, s, self.nh, self.hd)
-        k = self.k_proj(x).view(b, s, self.nh, self.hd)
-        v = self.v_proj(x).view(b, s, self.nh, self.hd)
+        k = self.k_proj(x).view(b, s, self.nkv, self.hd)
+        v = self.v_proj(x).view(b, s, self.nkv, self.hd)
         q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
         out = backend.attend(self.layer_idx, q, k, v)
         return self.o_proj(out.reshape(b, s, -1))
@@ -133,8 +133,8 @@ class CausalLM(nn.Module):
         self.config = cfg
         self.model = Backbone(cfg)
         self.rotary = Rotary(cfg)
-        self.lm_head = nn.Lienar(cfg.hiden_size, cfg.vocab_size, bias = False)
-        if self.tie_word_embeddings:
+        self.lm_head = nn.Linear(cfg.hidden_size, cfg.vocab_size, bias = False)
+        if cfg.tie_word_embeddings:
             self.lm_head.weight = self.model.embed_tokens.weight
 
     @torch.inference_mode()
@@ -145,7 +145,7 @@ class CausalLM(nn.Module):
             x = layer(x, cos, sin, backend)
         if last_idx is not None:
             x = x[torch.arange(x.shape[0], device = x.device), last_idx]
-        return self.lm_head(self.model.norm(x).float())
+        return self.lm_head(self.model.norm(x))
 
     @classmethod
     def from_pretrained(cls, model_dir: str, dtype = torch.bfloat16, device = "cpu"):
@@ -153,6 +153,7 @@ class CausalLM(nn.Module):
         with torch.device("meta"):
             model = cls(cfg)
         model = model.to_empty(device = device).to(dtype)
+        model.requires_grad_(False)
         if cfg.tie_word_embeddings:
             model.lm_head.weight = model.model.embed_tokens.weight
         model.rotary.inv_freq = _rope_inv_freq(cfg).to(device)

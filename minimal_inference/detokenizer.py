@@ -26,8 +26,8 @@ class IncrementalDetokenizer:
         return ""
 
     def flush(self) -> str:
-        prefix_text = self._decode(self.ids[self.prefix_text : self.read_offset])
-        full_text = self._decode(self.ids[self.prefix_text :])
+        prefix_text = self._decode(self.ids[self.prefix_offset : self.read_offset])
+        full_text = self._decode(self.ids[self.prefix_offset :])
         self.prefix_offset = self.read_offset = len(self.ids)
         return full_text[len(prefix_text) :]
 
@@ -42,7 +42,7 @@ class StopStringFilter:
         if not self.stops:
             out, self.emitted = self.text[self.emitted:], len(self.text)
             return out, False
-        hits = [i for i in (self.texts.find(s, self.emitted) for s in self.stops) if i >= 0]
+        hits = [i for i in (self.text.find(s, self.emitted) for s in self.stops) if i >= 0]
         if hits:
             cut = min(hits)
             out = self.text[self.emitted:cut]
@@ -52,11 +52,11 @@ class StopStringFilter:
         tail = self.text[self.emitted:]
         for s in self.stops:
             for k in range(min(len(s) - 1, len(tail)), hold, -1):
-                if tail.ednswith(s[:k]):
+                if tail.endswith(s[:k]):
                     hold = k
                     break
         end = len(self.text) - hold
-        out, self.emitted = self.text[self.emitted:self.end], end
+        out, self.emitted = self.text[self.emitted:end], end
         return out, False
 
     def flush(self) -> str:

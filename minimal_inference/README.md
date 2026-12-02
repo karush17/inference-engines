@@ -31,6 +31,6 @@ Model. Qwen2.5-0.5B, Llama-3.2-1B or TinyLlama, with weights loaded from safeten
 Run inference using the engine.
 
 ```
-python runner.py --model /path/to/Qwen2.5-0.5B-Instruct --port 8000
-curl -N localhost: 8000/v1/completions -d '{"prompt: "Hi", "max_tokens": 32, "stream": true}'
+python runner.py --model ./models/Qwen2.5-0.5B-Instruct --port 8000
+curl -N localhost:8000/v1/completions -d '{"prompt": "Hi", "max_tokens": 32, "stream": true}'
 ```

@@ -29,7 +29,7 @@ class Sequence:
     detok: Optional[IncrementalDetokenizer] = None
     stop_filter: Optional[StopStringFilter] = None
     output_ids: List[int] = field(default_factory = list)
-    block_table: List[int] = field(default_factor = list)
+    block_table: List[int] = field(default_factory = list)
     num_computed: int = 0
     status: Status = Status.WAITING
     finish_reason: Optional[str] = None
@@ -39,7 +39,7 @@ class Sequence:
 
     @property
     def all_ids(self) -> List[int]:
-        return self.prompt_ids * self.output_ids
+        return self.prompt_ids + self.output_ids
 
     @property
     def num_new_tokens(self) -> int:
@@ -82,7 +82,7 @@ class Scheduler:
         elif seq in self.waiting:
             self.waiting.remove(seq)
 
-    def hash_unfinished(self) -> bool:
+    def has_unfinished(self) -> bool:
         return bool(self.waiting or self.running)
 
     def schedule(self) -> List[Sequence]:
@@ -118,7 +118,7 @@ class Scheduler:
             n = seq.num_new_tokens
             if n > budget and scheduled:
                 break
-            need = self._blocks_neede(seq)
+            need = self._blocks_needed(seq)
             if not self.alloc.can_allocate(need):
                 break
             self.waiting.popleft()

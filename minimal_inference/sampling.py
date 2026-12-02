@@ -18,7 +18,7 @@ class SamplingParams:
 
 
 def apply_repetition_penalty(logits, token_lists: List[List[int]], penalties: torch.Tensor):
-    if bool(penalties == 1.0).all():
+    if bool((penalties == 1.0).all()):
         return logits
     b, v = logits.shape
     seen = torch.zeros(b, v, dtype = torch.bool, device = logits.device)

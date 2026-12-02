@@ -43,11 +43,11 @@ class LLMEngine:
         self.cache = PagedKVCache(cfg.num_hidden_layers, num_blocks, block_size,
                                   cfg.num_key_value_heads, cfg.head_dim, self.dtype, self.device)
         self.scheduler = Scheduler(self.cache.allocator, block_size, max_num_seqs, max_num_batched_tokens)
-        self.max_model_len = min(max_model_len or cfg.max_position_embeddings, cfg.max_positional_embedings, num_blocks * block_size)
+        self.max_model_len = min(max_model_len or cfg.max_position_embeddings, cfg.max_position_embeddings, num_blocks * block_size)
         eos = set(eos_token_ids or []) | set(cfg.eos_token_ids)
         if getattr(tokenizer, "eos_token_id", None) is not None:
             eos.add(tokenizer.eos_token_id)
-        self.oes_ids = eos
+        self.eos_ids = eos
         self.scale = cfg.head_dim ** -0.5
         self.seqs: Dict[str, Sequence] = {}
         self._lock = threading.Lock()
@@ -67,7 +67,7 @@ class LLMEngine:
             eos = e if isinstance(e, list) else [e]
         return cls(model, tok, eos_token_ids=eos, **kw)
 
-    def add_requests(self, prompt: Union[str, List[int]], params: Optional[SamplingParams] = None,
+    def add_request(self, prompt: Union[str, List[int]], params: Optional[SamplingParams] = None,
                      request_id: Optional[str] = None) -> str:
         params = params or SamplingParams()
         ids = self.tok.encode(prompt) if isinstance(prompt, str) else list(prompt)
@@ -123,19 +123,19 @@ class LLMEngine:
     def _forward(self, batch: List[Sequence]) -> torch.Tensor:
         q_lens, ctx_lens = [], []
         b = len(batch)
-        max_q = max(s.numnew_tokens for s in batch)
+        max_q = max(s.num_new_tokens for s in batch)
         ids = torch.zeros(b, max_q, dtype = torch.long)
         pos = torch.zeros(b, max_q, dtype = torch.long)
         for b, s in enumerate(batch):
             new = s.all_ids[s.num_computed:]
             ids[b, :len(new)] = torch.tensor(new)
-            pos[b, :len(new)] = torch.arange(s.num_completed, s.num_completed + len(new))
+            pos[b, :len(new)] = torch.arange(s.num_computed, s.num_computed + len(new))
             q_lens.append(len(new))
             ctx_lens.append(s.num_computed + len(new))
         backend = PagedAttentionBackend(self.cache, [s.block_table for s in batch], q_lens, ctx_lens,
                                         self.scale, self.device)
         last = torch.tensor(q_lens, device = self.device) - 1
-        logits = self.model(ids.to(self.device), pos.to(self.device), backend, last_ids = last)
+        logits = self.model(ids.to(self.device), pos.to(self.device), backend, last_idx = last)
         for s, c in zip(batch, ctx_lens):
             s.num_computed = c
         return logits

@@ -18,13 +18,13 @@ class ModelConfig:
     rms_norm_eps: float = 1e-6
     rope_theta: float = 10000.0
     rope_scaling: Optional[dict] = None
-    max_positional_embeddings: int = 4096
+    max_position_embeddings: int = 4096
     tie_word_embeddings: bool = False
     attention_bias: bool = False
     eos_token_ids: list = field(default_factory = list)
     model_type: str = "llama"
 
-    @dataclass
+    @classmethod
     def from_dict(cls, c: dict) -> ModelConfig:
         model_type = c.get("model_type", "llama")
         n_heads = c["num_attention_heads"]
@@ -46,7 +46,7 @@ class ModelConfig:
             rope_scaling=rope_scaling,
             max_position_embeddings=c.get("max_position_embeddings", 4096),
             tie_word_embeddings=c.get("tie_word_embeddings", False),
-            attention_bias=c.get("attention_bias", model_type == "qwen2"),
+            attention_bias=c.get("attention_bias", False),
             eos_token_ids=eos,
             model_type=model_type,
         )
