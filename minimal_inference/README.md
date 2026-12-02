@@ -28,21 +28,9 @@ Model. Qwen2.5-0.5B, Llama-3.2-1B or TinyLlama, with weights loaded from safeten
 
 ## Usage
 
-1. Generate requests.
+Run inference using the engine.
 
 ```
-python generate_requests.py
+python runner.py --model /path/to/Qwen2.5-0.5B-Instruct --port 8000
+curl -N localhost: 8000/v1/completions -d '{"prompt: "Hi", "max_tokens": 32, "stream": true}'
 ```
-
-2. Configure model for inference once.
-
-```
-python configure.py
-```
-
-3. Run inference.
-
-```
-python runner.py
-```
-
