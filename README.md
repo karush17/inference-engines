@@ -3,6 +3,8 @@
 
 This repository is a collection of inference infrastructure projects implemented from scratch. Inference engines include a mix of design decisions and patterns. Implementations are kept faithful to production-level aspects. Each engine is accompanied by a writeup.
 
+Note - AI Assistance was used for projects.
+
 ## Usage
 
 Each directory consists of an inference engine. Engine description is included in README.md. Datasets are downloaded and processed in the data directory. writeup.md includes system design, documentation and explanation of choices.
