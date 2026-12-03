@@ -77,11 +77,18 @@ The `_has_unfinished` function is accessed by the main to keep the app event loo
 
 ### Runner
 
+Finally, we discuss the controller of the inference engine. The runner is an async wrapper around our main engine. It is constructed via FastAPI and served via a minimal uvicorn server. The runner submits requests to the engine by adding them to the queue and checks if past requests have finished. It also steps the engine to prefill and decode tokens. These tokens are collected via their respective async queues and stremed to the user. Once the sequence is finished, the runner removes it from the async queue.
 
 
+Our runner architecture is similar to OpenAI's chat completions API. Each user is handed a request ID and an async queue. The runner controls all async queues while the engine runs in its own thread. Tokens are passed and fetched via these async queues. These are then chunked into serialized JSONs for streaming.
 
 
+### Future Steps
 
+While our minimal pipeline aims to best replicate modern inference engines, there are design decisions which can furtther strengthen the implementation.
+
+* A fault tolerant design will check the prefill, decode and post-processing stages with retries and timeouts. This will prevent request drops and the user will be aware of where the error occured in the pipeline.
+* A future setup could implement rate limits using and request waiting via semaphore blocks in async queues. This would allow traffic to be moderated and in better memory management.
 
 
 
