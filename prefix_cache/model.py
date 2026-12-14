@@ -1,4 +1,4 @@
-
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -20,11 +20,13 @@ class PositionalEmbedding(nn.Module):
         pe[:, 1::2] = torch.cos(angle)
         self.register_buffer("pe", pe.unsqueeze(0), persistent = False)
 
-    def forward(self, x):
-        return x * self.pe[:, :x.size(1)]
+    def forward(self, x, start_pos = 0):
+        return x + self.pe[:, start_pos : start_pos + x.size(1)]
+
 
 class Attention(nn.Module):
     def __init__(self, model_dim, num_heads, head_dim):
+        super().__init__()
         assert model_dim == num_heads * head_dim, "model dim != heads * head_dim."
         self.model_dim = model_dim
         self.num_heads = num_heads
@@ -35,27 +37,34 @@ class Attention(nn.Module):
         self.o = nn.Linear(self.model_dim, self.model_dim)
 
     def forward(self, x, prefill_kvs = None, causal = True):
-        b, s, _ = x.shape
-        if prefill_kvs:
-            q = self.q(x).reshape(b, s, self.num_heads, self.head_dim).transpose(2, 1)
-            k, v = prefill_kvs
-        else:
-            q, k, v = (project(x).reshape(b, s, self.num_heads, \
-                        self.head_dim).transpose(2, 1) for project in (self.q, self.k, self.v))
+        b, s_q, _ = x.shape
+        q, k, v = (project(x).reshape(b, s_q, self.num_heads,
+                    self.head_dim) for project in (self.q, self.k, self.v))
 
-        qk = torch.einsum("bhsd,bhsa->bhda", q, k)
+        if prefill_kvs is not None:
+            k_past, v_past = prefill_kvs
+            k = torch.cat([k_past, k], dim = 1)
+            v = torch.cat([v_past, v], dim = 1)
+        new_cache = (k, v)
+        s_k = k.size(1)
+
+        q, k, v = (t.transpose(1, 2) for t in (q, k, v))
+        qk = torch.einsum("bhqd,bhkd->bhqk", q, k)
+
         if causal:
-            mask = torch.tril(torch.ones((s, s)))
+            mask = torch.ones((s_q, s_k), dtype = torch.bool, device = x.device) \
+                        .tril(diagonal = s_k - s_q)
             qk = torch.where(mask, qk, -torch.inf)
-        attn = torch.softmax(qk / torch.sqrt(self.head_dim), dim = -1)
-        attn_out = torch.einsum("bhsa,bhad->bhsd", attn, v)
+        attn = torch.softmax(qk / math.sqrt(self.head_dim), dim = -1)
+        attn_out = torch.einsum("bhqk,bhkd->bhqd", attn, v)
 
-        out = attn_out.transpose(2, 1).reshape(b, s, self.model_dim)
-        return self.out(out)
+        out = attn_out.transpose(2, 1).reshape(b, s_q, self.model_dim)
+        return self.o(out), new_cache
 
 
 class TransformerBlock(nn.Module):
     def __init__(self, model_dim, num_heads, head_dim):
+        super().__init__()
         assert model_dim == num_heads * head_dim, "model dim != heads * head_dim."
         self.model_dim = model_dim
         self.num_heads = num_heads
@@ -63,17 +72,21 @@ class TransformerBlock(nn.Module):
         self.pre_layer_norm = nn.LayerNorm(self.model_dim)
         self.attention = Attention(self.model_dim, self.num_heads, self.head_dim)
         self.layer_norm = nn.LayerNorm(self.model_dim)
-        self.mlp = nn.Linear(self.model_dim, self.model_dim)
+        self.mlp_1 = nn.Linear(self.model_dim, 4 * self.model_dim)
+        self.mlp_2 = nn.Linear(4 * self.model_dim, self.model_dim)
 
     def forward(self, x, prefill_kvs = None):
         z = self.pre_layer_norm(x)
-        attn = self.attention.forward(z, prefill_kvs = prefill_kvs) + x
-        z = self.layer_norm(z)
-        z = self.mlp(z) + attn
-        return z
+        attn, new_cache = self.attention(z, prefill_kvs = prefill_kvs)
+        attn = attn + x
+        z = self.layer_norm(attn)
+        z = self.mlp_2(F.relu(self.mlp_1(z)))
+        return z + attn, new_cache
+
 
 class DecoderOnlyTransformer(nn.Module):
     def __init__(self, model_dim, num_heads, head_dim, num_layers, max_seq_len, dropout, vocab_size):
+        super().__init__()
         assert model_dim == num_heads * head_dim, "model dim != heads * head_dim."
         self.vocab_size = vocab_size
         self.model_dim = model_dim
@@ -85,18 +98,19 @@ class DecoderOnlyTransformer(nn.Module):
         self.pos_embedding = PositionalEmbedding(self.model_dim, max_seq_len = self.max_seq_len)
         self.dropout = nn.Dropout(dropout)
         self.layer_norm = nn.LayerNorm(self.model_dim)
-        self.blocks = [TransformerBlock(self.model_dim, self.num_heads, self.head_dim) for _ \
-                       in range(self.num_layers)]
+        self.blocks = nn.ModuleList([TransformerBlock(self.model_dim, self.num_heads, self.head_dim) for _
+                       in range(self.num_layers)])
         self.lm_head = nn.Linear(self.model_dim, self.vocab_size)
 
     def forward(self, x, prefill_kvs = None):
-        z = self.embedding(x) * (torch.sqrt(self.model_dim))
-        z = self.dropout(self.pos_embedding(z))
-        for i, f in enumerate(self.blocks): z = f.forward(z, prefill_kvs = (prefill_kvs[0][i], prefill_kvs[1][i]))
+        start_pos = 0 if prefill_kvs is None else prefill_kvs[0].size(2)
+        assert start_pos + x.size(1) <= self.max_seq_len, "cache + prompt len > max_seq_len."
+        z = self.embedding(x) * (math.sqrt(self.model_dim))
+        z = self.dropout(self.pos_embedding(z, start_pos = start_pos))
+        ks, vs = [], []
+        for i, f in enumerate(self.blocks):
+            layer_cache = None if prefill_kvs is None else (prefill_kvs[0][i], prefill_kvs[1][i])
+            z, (k, v) = f(z, prefill_kvs = layer_cache)
+            ks.append(k); vs.append(v)
         z = self.layer_norm(z)
-        return self.lm_head(z)
-
-
-
-
-
+        return self.lm_head(z), (torch.stack(ks, dim = 0), torch.stack(vs, dim = 0))
