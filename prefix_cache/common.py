@@ -73,7 +73,7 @@ class Config:
     max_new_tokens: int
     batch_size: int
     model_dim: int
-    num_head: int
+    num_heads: int
     head_dim: int
     num_layers: int
     dropout: int

@@ -16,12 +16,12 @@ class Engine:
         self.history_hashes = defaultdict(KVCache)
         self.queries = cfg.queries
         self.max_new_tokens = cfg.max_new_tokens
-        self.device = "cuda" if torch.cuda.isa_avaialble() else "cpu"
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = DecoderOnlyTransformer(cfg.model_dim, cfg.num_heads, cfg.head_dim, \
-                                            cfg.num_layers, cfg.max_seq_len, cfg.dropout, \
+                                            cfg.num_layers, cfg.seq_len, cfg.dropout, \
                                                 self.vocab_size)
         self.model.eval()
-        self.system_tokens = self.clean_input(SYSTEM_PROMPTS[self.ssytem_prompt_id])
+        self.system_tokens = self.map_text_to_tokens(self.clean_input(SYSTEM_PROMPTS[self.system_prompt_id]))
         self.history_tokens = list(self.system_tokens)
 
     def process_query(self):
@@ -53,7 +53,7 @@ class Engine:
         except EOFError:
             raise SystemExit
         
-    def clean_input(self):
+    def clean_input(self, text):
         text = "".join(c for c in text if c.isspace() or unicodedata.category(c) not in ("Cc", "Cs"))
         return " ".join(text.split())
 
@@ -68,9 +68,9 @@ class Engine:
         new_tokens = []
         for _ in range(self.max_new_tokens):
             logits, kv = self.model.forward(x, prefill_kvs = kv)
-            next_token = logits[:, -1, :self.vocab_size].argmax().item()
+            next_token = logits[0, -1, :self.vocab_size].argmax().item()
             new_tokens.append(next_token)
-            x = torch.tensor([[new_tokens]], device = self.device)
+            x = torch.tensor([[next_token]], device = self.device)
         return new_tokens, *kv
 
     def check_cache(self, tokens):
@@ -100,7 +100,7 @@ class Engine:
         for cache in (self.system_hashes, self.history_hashes):
             excess = max(0, len(cache) - self.cfg.cache_threshold)
             idle = [key for key, value in cache.items() if value.ref_count <= 0]
-            idle = sorted(idle, key = lambda x: x.time_created)
+            idle = sorted(idle, key = lambda x: cache[x].time_created)
             for key in idle[:excess]:
                 del cache[key]
 
