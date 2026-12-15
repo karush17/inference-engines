@@ -76,7 +76,6 @@ class Config:
     head_dim: int
     num_layers: int
     dropout: int
-    vocab_size: int
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":

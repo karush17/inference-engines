@@ -26,6 +26,9 @@ class Engine:
     def update_cache(self):
         pass
 
+    def evict_from_cache(self):
+        pass
+
     def map_text_to_tokens(self):
         pass
 
