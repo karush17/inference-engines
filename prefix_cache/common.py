@@ -70,6 +70,7 @@ class Config:
     queries: int
     cache_threshold: int
     seq_len: int
+    max_new_tokens: int
     batch_size: int
     model_dim: int
     num_head: int

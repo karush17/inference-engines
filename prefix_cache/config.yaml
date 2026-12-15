@@ -2,6 +2,7 @@ system_prompts: 5
 queries: 10
 cache_threshold: 10
 seq_len: 2048
+max_new_tokens: 64
 batch_size: 1
 model_dim: 1024
 num_head: 4
