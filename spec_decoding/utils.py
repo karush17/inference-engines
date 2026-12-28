@@ -7,21 +7,13 @@ from pathlib import Path, fields
 
 
 @dataclass
-class Request:
-    draft_tokens: torch.Tensor
-    draft_logits: torch.Tensor
-    spec_steps: int
-    temperature: float
-
-
-@dataclass
 class Config:
     draft_model: str
     verifier_model: str
     spec_steps: int
     temperature: float
-    pad_token: int
     max_new_tokens: int
+    batch_size: int
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
