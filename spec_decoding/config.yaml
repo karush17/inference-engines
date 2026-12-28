@@ -1,0 +1,8 @@
+draft_model: "Qwen/Qwen2.5-0.5B"
+verifier_model: Qwen/Qwen2.5-1.5B
+spec_steps: 5
+temperature: 0.5
+pad_token: -100
+max_new_tokens: 64
+
+
