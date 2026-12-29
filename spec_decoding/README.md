@@ -26,7 +26,36 @@ A target/draft pair from the same family (for example Qwen2.5-1.5B with Qwen2.5-
 * Day 5: write-up.
 
 
-## Features to add
-* batched queue
-* asynced engine
+## Usage
+
+1. Run synchronously with toy requests.
+
+```
+python main.py --config=config.yaml
+```
+
+2. Run asynchronously.
+
+Buld and launch the app.
+
+```
+python runner.py --config=config.yaml
+```
+
+Then send requests one at a time.
+
+```
+curl -X POST http://127.0.0.1:8000/generate \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Hello, how are you?"}'
+```
+
+Test batch processing and speculation mode off (in compute-bound setting) with parallel requests.
+
+```
+seq 1 32 | xargs -P 32 -I{} curl -s -X POST http://127.0.0.1:8000/generate \
+  -H "Content-Type: application/json" \
+  -d '{"prompt": "Tell me a fact about the number {}"}' \
+  -w '\n'
+```
 

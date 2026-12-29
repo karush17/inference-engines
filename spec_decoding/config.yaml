@@ -3,7 +3,7 @@ verifier_model: Qwen/Qwen2.5-1.5B
 spec_steps: 3
 temperature: 0.5
 max_new_tokens: 16
-batch_size: 2
+batch_size: 4
 compute_bound_batch_size: 2
 acceptance_threshold: 0.8
 
