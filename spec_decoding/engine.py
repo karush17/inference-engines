@@ -5,6 +5,8 @@ from queue import Queue, Empty
 from utils import Config
 from models import load_models_and_tokenizer
 
+MAX_LEN = 5
+
 class Engine():
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -16,6 +18,8 @@ class Engine():
         self.pad_token_id = self.tokenizer.pad_token_id
         self.eos_token_id = self.tokenizer.eos_token_id
         self.compute_bound_batch_size = cfg.compute_bound_batch_size
+        self.acceptance_threshold = cfg.acceptance_threshold
+        self.last_five_rates = []
         self.producer = Queue()
         self.consumer = Queue()
 
@@ -116,7 +120,7 @@ class Engine():
 
     def generate(self, prompts, prompt_lens):
         b, p = prompts.shape
-        if b > self.compute_bound_batch_size:
+        if b > self.compute_bound_batch_size or sum(self.last_five_rates) / MAX_LEN > self.acceptance_threshold:
             return self.generate_spec_off(prompts, prompt_lens)
         limit = prompt_lens + self.max_new_tokens
         rows = torch.arange(b)
@@ -159,11 +163,15 @@ class Engine():
                 req.reason = "compute bound batch"
         else:
             for req, text, rate in zip(batch, texts, rates):
+                raw_rate = rate.item()
                 req.output_text = text
                 req.spec = True
-                req.rate = rate.item()
+                req.rate = raw_rate
+                self.last_five_rates.append(raw_rate)
         for req in deepcopy(batch):
             self.consumer.put(req)
+        while len(self.last_five_rates) > MAX_LEN:
+            self.last_five_rates.pop(0)
 
     def get_results(self):
         batch = []

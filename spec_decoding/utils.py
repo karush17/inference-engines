@@ -36,6 +36,7 @@ class Config:
     max_new_tokens: int
     batch_size: int
     compute_bound_batch_size: int
+    acceptance_threshold: float
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
