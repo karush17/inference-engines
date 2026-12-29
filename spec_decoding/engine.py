@@ -35,7 +35,7 @@ class Engine():
             pos = lengths + idx
             output = self.draft_model(input_ids = input_ids[:, :int(pos.max())])
             logits = output.logits
-            probs = logits[rows, lengths + idx - 1].softmax(-1)
+            probs = (logits[rows, lengths + idx - 1] / self.temperature).softmax(-1)
             token = torch.multinomial(probs, 1).squeeze(1).to(input_ids.dtype)
             input_ids[rows, pos] = token
             draft_probs.append(probs)
@@ -84,7 +84,7 @@ class Engine():
         logits = output.logits
         steps = torch.arange(k + 1)
         pos = lengths[:, None] - 1 + steps
-        return logits[rows[:, None], pos].softmax(-1), steps
+        return (logits[rows[:, None], pos] / self.temperature).softmax(-1), steps
 
     @torch.no_grad()
     def generate_spec_off(self, prompts, prompt_lens):
@@ -103,7 +103,7 @@ class Engine():
             logits = output.logits
 
             r = rows[active]
-            probs = logits[r, lengths[r] - 1].softmax(-1)
+            probs = (logits[r, lengths[r] - 1] / self.temperature).softmax(-1)
             token = torch.multinomial(probs, 1).squeeze(1).to(seqs.dtype)
             seqs[r, lengths[r]] = token
             lengths[r] += 1
