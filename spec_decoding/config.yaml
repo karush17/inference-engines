@@ -1,8 +1,8 @@
 draft_model: "Qwen/Qwen2.5-0.5B"
 verifier_model: Qwen/Qwen2.5-1.5B
-spec_steps: 5
+spec_steps: 3
 temperature: 0.5
-max_new_tokens: 64
+max_new_tokens: 16
 batch_size: 2
 
 

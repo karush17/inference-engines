@@ -30,8 +30,8 @@ class Engine():
             pos = lengths + idx
             output = self.draft_model(input_ids = input_ids[:, :int(pos.max())])
             logits = output.logits
-            probs = logits[:, lengths + idx - 1].softmax(-1)
-            token = torch.multinomial(probs, 1).squeeze(1)
+            probs = logits[rows, lengths + idx - 1].softmax(-1)
+            token = torch.multinomial(probs, 1).squeeze(1).to(input_ids.dtype)
             input_ids[rows, pos] = token
             draft_probs.append(probs)
             draft_tokens.append(token)
@@ -47,7 +47,6 @@ class Engine():
 
         accepted = torch.rand_like(q) * q < p
         n_acc = accepted.long().cumprod(dim=1).sum(dim=1)
-        print(n_acc)
 
         q_pad = torch.cat([draft_probs, draft_probs.new_zeros(b, 1, V)], dim=1)
         pos = n_acc[:, None, None].expand(-1, 1, V)
@@ -67,14 +66,15 @@ class Engine():
 
     def tokenize(self, prompts):
         batch = self.tokenizer(prompts, padding = True, truncation = True, return_tensors = "pt")
-        return batch["input_ids"], torch.Tensor([batch.shape[-1]] * batch.shape[0], dtype = torch.long)
+        input_ids = batch["input_ids"]
+        return input_ids, torch.Tensor([input_ids.shape[-1]] * input_ids.shape[0]).to(torch.long)
 
     def decode(self, sequences):
         texts = self.tokenizer.batch_decode(sequences, skip_special_tokens = True)
         return texts
 
     def get_verifier_probs(self, input_ids, rows, lengths, k):
-        output = self.verifier_model(input_ids = input_ids[:, int(lengths.max()) + k])
+        output = self.verifier_model(input_ids = input_ids[:, :int(lengths.max()) + k])
         logits = output.logits
         steps = torch.arange(k + 1)
         pos = lengths[:, None] - 1 + steps
@@ -85,7 +85,7 @@ class Engine():
         limit = prompt_lens + self.max_new_tokens
         rows = torch.arange(b)
         lengths = prompt_lens.clone()
-        seqs = torch.zeros(b, max(p, int(limit.max()) + self.spec_steps + 1))
+        seqs = torch.zeros(b, max(p, int(limit.max()) + self.spec_steps + 1), dtype = torch.long)
         seqs[:, :p] = prompts
         done = torch.zeros(b, dtype = torch.bool)
 
@@ -102,7 +102,7 @@ class Engine():
             lengths = torch.minimum(lengths + advance, limit)
             done = done | has_eos | (lengths >= limit)
 
-        return seqs, lengths
+        return seqs[:, p:], lengths - p
 
     def process(self):
         prompts = [req.input_text for req in self.batch]
@@ -113,16 +113,5 @@ class Engine():
         completed_batch = deepcopy(self.batch)
         self.clear()
         return completed_batch
-
-
-# a = torch.randint(0, 256, size = (4, 10))
-# x = torch.rand(4, 10, 256)
-# y = torch.rand(4, 11, 256)
-# out, valids = verify_draft_tokens(a, x, y)
-# print(out.shape, valids.shape)
-
-
-
-
 
 
