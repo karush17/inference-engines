@@ -128,6 +128,7 @@ class Engine():
         done = torch.zeros(b, dtype = torch.bool)
 
         while not done.all():
+            active = ~done
             seqs, draft_probs, draft_tokens = self.generate_draft_tokens(seqs, rows, lengths, self.spec_steps)
             verifier_probs, steps = self.get_verifier_probs(seqs, rows, lengths, self.spec_steps)
             out, valid = self.verify_draft_tokens(draft_tokens, draft_probs, verifier_probs)
@@ -139,10 +140,10 @@ class Engine():
             advance = advance.masked_fill(done, 0)
             lengths = torch.minimum(lengths + advance, limit)
             done = done | has_eos | (lengths >= limit)
-            rates = rates + valid
+            rates = rates + (valid - 1) * active
             counts += 1
 
-        return seqs[:, p:], lengths - p, rates / counts
+        return seqs[:, p:], lengths - p, rates / (counts * self.spec_steps)
 
     def process(self):
         batch = [self.producer.get() for _ in range(min(self.batch_size, self.producer.qsize()))]
