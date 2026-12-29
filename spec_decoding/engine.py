@@ -80,10 +80,41 @@ class Engine():
         pos = lengths[:, None] - 1 + steps
         return logits[rows[:, None], pos].softmax(-1), steps
 
-    def generate(self, prompts, prompt_lens):
+    def generate_spec_off(self, prompts, prompt_lens):
         b, p = prompts.shape
         limit = prompt_lens + self.max_new_tokens
         rows = torch.arange(b)
+        lengths = prompt_lens.clone()
+        seqs = torch.zeros(b, max(p, int(limit.max())), dtype = torch.long)
+        seqs[:, :p] = prompts
+        done = torch.zeros(b, dtype = torch.bool)
+
+        while not done.all():
+            active = ~done
+            end = int(lengths[active].max())
+            output = self.verifier_model(input_ids = seqs[:, :end])
+            logits = output.logits
+
+            r = rows[active]
+            probs = logits[r, lengths[r] - 1].softmax(-1)
+            token = torch.multinomial(probs, 1).squeeze(1).to(seqs.dtype)
+            seqs[r, lengths[r]] = token
+            lengths[r] += 1
+            done[r] = (token == self.eos_token_id) | (lengths[r] >= limit[r])
+
+        offsets = torch.arange(self.max_new_tokens)
+        out = seqs.gather(1, prompt_lens[:, None] + offsets)
+        out = out.masked_fill(offsets >= lengths[:, None] - p, self.eos_token_id)
+        return out, lengths - p, None
+
+    def generate(self, prompts, prompt_lens):
+        b, p = prompts.shape
+        if b >= self.compute_bound_batch_size:
+            return self.generate_spec_off(prompts, prompt_lens)
+        limit = prompt_lens + self.max_new_tokens
+        rows = torch.arange(b)
+        rates = torch.zeros_like(rows)
+        counts = 0
         lengths = prompt_lens.clone()
         seqs = torch.zeros(b, max(p, int(limit.max()) + self.spec_steps + 1), dtype = torch.long)
         seqs[:, :p] = prompts
@@ -101,15 +132,25 @@ class Engine():
             advance = advance.masked_fill(done, 0)
             lengths = torch.minimum(lengths + advance, limit)
             done = done | has_eos | (lengths >= limit)
+            rates = rates + valid
+            counts += 1
 
-        return seqs[:, p:], lengths - p
+        return seqs[:, p:], lengths - p, rates / counts
 
     def process(self):
         prompts = [req.input_text for req in self.batch]
         input_ids, lengths = self.tokenize(prompts)
-        sequences, lengths = self.generate(input_ids, lengths)
+        sequences, lengths, rates = self.generate_spec_off(input_ids, lengths)
         texts = self.decode(sequences)
-        for req, text in zip(self.batch, texts): req.output_text = text
+        if not rates:
+            for req, text in zip(self.batch, texts):
+                req.output_text = text
+                req.reason = "compute bound batch"
+        else:
+            for req, text, rate in zip(self.batch, texts, rates):
+                req.output_text = text
+                req.spec = True
+                req.rate = rate
         completed_batch = deepcopy(self.batch)
         self.clear()
         return completed_batch

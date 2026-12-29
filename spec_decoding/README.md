@@ -27,8 +27,6 @@ A target/draft pair from the same family (for example Qwen2.5-1.5B with Qwen2.5-
 
 
 ## Features to add
-* returning metrics in request
 * batched queue
 * asynced engine
-* generation with spec off
 

@@ -4,5 +4,6 @@ spec_steps: 3
 temperature: 0.5
 max_new_tokens: 16
 batch_size: 2
+compute_bound_batch_size: 2
 
 
