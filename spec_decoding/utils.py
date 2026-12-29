@@ -1,8 +1,8 @@
 
 import yaml
 
-from dataclasses import dataclass
-from pathlib import Path, fields
+from dataclasses import dataclass, fields
+from pathlib import Path
 
 
 requests = [
