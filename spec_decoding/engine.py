@@ -1,6 +1,7 @@
 import torch
 
 from copy import deepcopy
+from queue import Queue, Empty
 from utils import Config
 from models import load_models_and_tokenizer
 
@@ -14,13 +15,17 @@ class Engine():
         self.batch_size = cfg.batch_size
         self.pad_token_id = self.tokenizer.pad_token_id
         self.eos_token_id = self.tokenizer.eos_token_id
-        self.batch = []
+        self.compute_bound_batch_size = cfg.compute_bound_batch_size
+        self.producer = Queue()
+        self.consumer = Queue()
 
     def add_query(self, query):
-        self.batch.append(query)
+        self.producer.put(query)
+        if self.producer.qsize() >= self.batch_size:
+            self.process()
 
     def clear(self):
-        self.batch = []
+        self.producer = Queue()
 
     @torch.no_grad()
     def generate_draft_tokens(self, input_ids, rows, lengths, k):
@@ -73,6 +78,7 @@ class Engine():
         texts = self.tokenizer.batch_decode(sequences, skip_special_tokens = True)
         return texts
 
+    @torch.no_grad()
     def get_verifier_probs(self, input_ids, rows, lengths, k):
         output = self.verifier_model(input_ids = input_ids[:, :int(lengths.max()) + k])
         logits = output.logits
@@ -80,6 +86,7 @@ class Engine():
         pos = lengths[:, None] - 1 + steps
         return logits[rows[:, None], pos].softmax(-1), steps
 
+    @torch.no_grad()
     def generate_spec_off(self, prompts, prompt_lens):
         b, p = prompts.shape
         limit = prompt_lens + self.max_new_tokens
@@ -109,7 +116,7 @@ class Engine():
 
     def generate(self, prompts, prompt_lens):
         b, p = prompts.shape
-        if b >= self.compute_bound_batch_size:
+        if b > self.compute_bound_batch_size:
             return self.generate_spec_off(prompts, prompt_lens)
         limit = prompt_lens + self.max_new_tokens
         rows = torch.arange(b)
@@ -138,21 +145,30 @@ class Engine():
         return seqs[:, p:], lengths - p, rates / counts
 
     def process(self):
-        prompts = [req.input_text for req in self.batch]
+        batch = [self.producer.get() for _ in range(min(self.batch_size, self.producer.qsize()))]
+        if not batch:
+            return self.consumer
+        prompts = [req.input_text for req in batch]
         input_ids, lengths = self.tokenize(prompts)
-        sequences, lengths, rates = self.generate_spec_off(input_ids, lengths)
+        sequences, lengths, rates = self.generate(input_ids, lengths)
         texts = self.decode(sequences)
-        if not rates:
-            for req, text in zip(self.batch, texts):
+        if rates is None:
+            for req, text in zip(batch, texts):
                 req.output_text = text
                 req.reason = "compute bound batch"
         else:
-            for req, text, rate in zip(self.batch, texts, rates):
+            for req, text, rate in zip(batch, texts, rates):
                 req.output_text = text
                 req.spec = True
-                req.rate = rate
-        completed_batch = deepcopy(self.batch)
-        self.clear()
-        return completed_batch
+                req.rate = rate.item()
+        for req in deepcopy(batch):
+            self.consumer.put(req)
 
+    def get_results(self):
+        batch = []
+        while True:
+            try:
+                batch.append(self.consumer.get_nowait())
+            except Empty:
+                return batch
 

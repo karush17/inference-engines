@@ -14,9 +14,9 @@ def main():
     for i, r in enumerate(requests):
         query = Request(i, r)
         engine.add_query(query)
-    outputs = engine.process()
+    outputs = engine.get_results()
     for request in outputs:
-        print(request.rid, request.output_text, request.spec, request.rate)
+        print(request.rid, request.output_text, request.spec, request.rate, request.reason)
 
 if __name__ == "__main__":
     main()

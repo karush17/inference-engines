@@ -5,9 +5,16 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 
+# requests = [
+#     "What is 2 + 2? First provide your answer, then explain it.",
+#     "Provide a summary of the life of napoleon."
+# ]
+
 requests = [
     "What is 2 + 2? First provide your answer, then explain it.",
-    "Provide a summary of the life of napoleon."
+    "Provide a summary of the life of napoleon.",
+    "What is 7 + 8? Only provide the answer.",
+    "What your favourite books?"
 ]
 
 @dataclass
