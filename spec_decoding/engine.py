@@ -13,6 +13,14 @@ class Engine():
         self.batch_size = cfg.batch_size
         self.pad_token_id = self.tokenizer.pad_token_id
         self.eos_token_id = self.tokenizer.eos_token_id
+        self.batch = []
+        self.decoded_outs = []
+
+    def add_query(self, id, query):
+        self.batch.append((id, query))
+
+    def get_results(self):
+        return self.decoded_outs
 
     @torch.no_grad()
     def generate_draft_tokens(self, input_ids, rows, lengths, k):

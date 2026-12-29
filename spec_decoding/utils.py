@@ -6,6 +6,20 @@ from dataclasses import dataclass
 from pathlib import Path, fields
 
 
+requests = [
+    "What is 2 + 2? First provide your answer, then explain it.",
+    "Provide a summary of the life of napoleon."
+]
+
+@dataclass
+class Request:
+    rid: int
+    input_text: str
+    output_text: str = ""
+    spec: bool = False
+    rate: float = 0.0
+
+
 @dataclass
 class Config:
     draft_model: str
