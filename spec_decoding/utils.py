@@ -1,6 +1,5 @@
 
 import yaml
-import torch
 
 from dataclasses import dataclass
 from pathlib import Path, fields
@@ -18,6 +17,7 @@ class Request:
     output_text: str = ""
     spec: bool = False
     rate: float = 0.0
+    reason: str = ""
 
 
 @dataclass

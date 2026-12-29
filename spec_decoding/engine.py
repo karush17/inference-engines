@@ -1,5 +1,6 @@
 import torch
 
+from copy import deepcopy
 from utils import Config
 from models import load_models_and_tokenizer
 
@@ -14,13 +15,12 @@ class Engine():
         self.pad_token_id = self.tokenizer.pad_token_id
         self.eos_token_id = self.tokenizer.eos_token_id
         self.batch = []
-        self.decoded_outs = []
 
-    def add_query(self, id, query):
-        self.batch.append((id, query))
+    def add_query(self, query):
+        self.batch.append(query)
 
-    def get_results(self):
-        return self.decoded_outs
+    def clear(self):
+        self.batch = []
 
     @torch.no_grad()
     def generate_draft_tokens(self, input_ids, rows, lengths, k):
@@ -66,10 +66,12 @@ class Engine():
         return out.masked_fill(~mask, self.pad_token_id), num_valid
 
     def tokenize(self, prompts):
-        pass
+        batch = self.tokenizer(prompts, padding = True, truncation = True, return_tensors = "pt")
+        return batch["input_ids"], torch.Tensor([batch.shape[-1]] * batch.shape[0], dtype = torch.long)
 
     def decode(self, sequences):
-        pass
+        texts = self.tokenizer.batch_decode(sequences, skip_special_tokens = True)
+        return texts
 
     def get_verifier_probs(self, input_ids, rows, lengths, k):
         output = self.verifier_model(input_ids = input_ids[:, int(lengths.max()) + k])
@@ -102,8 +104,15 @@ class Engine():
 
         return seqs, lengths
 
-
-
+    def process(self):
+        prompts = [req.input_text for req in self.batch]
+        input_ids, lengths = self.tokenize(prompts)
+        sequences, lengths = self.generate(input_ids, lengths)
+        texts = self.decode(sequences)
+        for req, text in zip(self.batch, texts): req.output_text = text
+        completed_batch = deepcopy(self.batch)
+        self.clear()
+        return completed_batch
 
 
 # a = torch.randint(0, 256, size = (4, 10))
