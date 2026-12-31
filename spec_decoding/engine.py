@@ -120,7 +120,7 @@ class Engine():
 
     def generate(self, prompts, prompt_lens):
         b, p = prompts.shape
-        if b > self.compute_bound_batch_size or sum(self.last_five_rates) / MAX_LEN > self.acceptance_threshold:
+        if b > self.compute_bound_batch_size or sum(self.last_five_rates) / MAX_LEN < self.acceptance_threshold:
             return self.generate_spec_off(prompts, prompt_lens)
         limit = prompt_lens + self.max_new_tokens
         rows = torch.arange(b)
